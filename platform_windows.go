@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -30,7 +31,10 @@ func launchPrompt(in io.Reader, out io.Writer, dispatch func([]string) error) er
 	fmt.Fprintln(out, "  import \"配置文件路径\"    导入本地文件，可将路径粘贴到这里")
 	fmt.Fprintln(out, "  import --url            隐藏输入 HTTPS 订阅")
 	fmt.Fprintln(out, "  profiles                查看已导入配置")
-	fmt.Fprintln(out, "  start                   启动连接")
+	fmt.Fprintln(out, "  proxy                   Windows 系统代理（仅当前用户）")
+	fmt.Fprintln(out, "  start                   启动 TUN")
+	fmt.Fprintln(out, "  ui proxy                系统代理 + 浏览器控制台")
+	fmt.Fprintln(out, "  ui                      TUN + 浏览器控制台")
 	fmt.Fprintln(out, "  help                    全部命令      exit  退出")
 	if !elevated() {
 		fmt.Fprintln(out, "当前为普通权限。启动 TUN 时请右键程序，选择“以管理员身份运行”。")
@@ -71,7 +75,7 @@ func launchPrompt(in io.Reader, out io.Writer, dispatch func([]string) error) er
 			if len(args) > 1 && args[1] != "--url" {
 				args[1] = configPath(args[1])
 			}
-		case "start", "help", "--help", "profiles":
+		case "start", "proxy", "restore", "probe", "ui", "help", "--help", "profiles":
 		default:
 			fmt.Fprintln(out, "未知命令，输入 help 查看帮助。")
 			continue
@@ -80,7 +84,7 @@ func launchPrompt(in io.Reader, out io.Writer, dispatch func([]string) error) er
 			fmt.Fprintln(out, "错误：", err)
 			continue
 		}
-		if args[0] == "start" {
+		if args[0] == "start" || args[0] == "proxy" || args[0] == "ui" {
 			return nil
 		}
 	}
@@ -99,4 +103,17 @@ func configPath(path string) string {
 		return path
 	}
 	return filepath.Join(filepath.Dir(exe), path)
+}
+
+func launchBrowser(url string) error {
+	dir, e := windows.GetWindowsDirectory()
+	if e != nil {
+		return e
+	}
+	c := exec.Command(filepath.Join(dir, "explorer.exe"), url)
+	if e = c.Start(); e != nil {
+		return e
+	}
+	go c.Wait()
+	return nil
 }

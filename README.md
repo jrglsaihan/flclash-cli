@@ -1,6 +1,6 @@
 # FlClash CLI
 
-Windows PowerShell 与 macOS 终端的独立客户端。直接使用 [FlClash 分支的 Mihomo 内核](https://github.com/chen08209/Clash.Meta/tree/fea29264f541cba170bb8b7dda84697aa1dbcc3b)。本项目由社区独立开发，与 FlClash 官方无隶属关系。没有图形界面、托盘、后台服务或网页控制端口。
+Windows PowerShell 与 macOS 终端的独立客户端。直接使用 [FlClash 分支的 Mihomo 内核](https://github.com/chen08209/Clash.Meta/tree/fea29264f541cba170bb8b7dda84697aa1dbcc3b)。本项目由社区独立开发，与 FlClash 官方无隶属关系。默认仅在终端运行，按需开启本机网页控制台。
 
 > **使用声明**　本软件仅供学习交流，禁止用于任何违法活动。使用者须遵守适用法律，并自行承担使用所产生的责任及法律纠纷。在法律允许的范围内，作者不承担相关责任。
 
@@ -15,7 +15,18 @@ Windows PowerShell 与 macOS 终端的独立客户端。直接使用 [FlClash �
 | Windows x64 | `flclash-cli-windows-amd64.exe` |
 | Windows ARM64 | `flclash-cli-windows-arm64.exe` |
 
-需要自备可信的 Clash/Mihomo YAML 或返回 YAML 的 HTTPS 订阅。程序不提供服务器、订阅或节点。启动后会创建虚拟网卡并修改本机路由，按配置规则为整机分流。Windows 版本内置 Wintun 0.14.1。请先关闭冲突的 VPN，保持终端窗口打开。正常退出时程序关闭虚拟网卡，强制结束进程或系统故障时无法保证清理完成。
+需要自备可信的 Clash/Mihomo YAML 或返回 YAML 的 HTTPS 订阅。程序不提供服务器、订阅或节点。使用 start 时会创建虚拟网卡并修改本机路由，按配置规则为整机分流。Windows 版本内置 Wintun 0.14.1。请先关闭冲突的 VPN，保持终端窗口打开。正常退出时程序关闭虚拟网卡，强制结束进程或系统故障时无法保证清理完成。
+
+### v1.1.0 本机网页与 Windows 系统代理
+
+已经导入配置时，在 Windows 的“准备 >”输入 `ui proxy` 可启用当前用户系统代理并打开浏览器。系统代理模式不启动 TUN，只有遵循系统代理的应用会使用它。请先退出其他代理客户端，避免互相覆盖。Windows 的 PAC 自动代理和受管理的策略可能影响实际行为。
+
+- 在 PowerShell 中运行 `.\flclash-cli-windows-amd64.exe ui proxy`。只需命令行时用 `proxy`。两种用法都可以在末尾加配置编号。
+- Windows 管理员终端或 macOS 的 sudo -H 可使用 `ui` 启动 TUN 和网页，等效于先输入 `start`，连接后再输入 `ui`。
+- 运行时输入 `ui` 打开或重新打开网页，输入 `ui off` 停止网页服务并作废链接，代理仍会运行。网页支持搜索、选择节点、切换配置与策略组、单项或整组测试、实时速率和操作记录。
+- 网页仅监听 127.0.0.1 的随机端口，CLI 显示的临时链接包含本次会话的密钥，请勿转发或截图。不要将控制台通过反向代理对外开放。关闭标签页不会断开连接。
+- 输入 `exit` 正常退出。Windows 版仅在用户选择 proxy 时临时更改当前用户的 ProxyEnable 和 ProxyServer，保存待恢复状态到本机配置目录。异常强退可用 `restore` 重试恢复。若其他程序已经改用不同代理地址，程序会保留该地址。
+- 诊断时先退出所有代理程序，输入 `probe` 测试缓存配置第一个策略组，不设置系统代理或虚拟网卡。再在相同的配置、策略组下比较 `proxy` 和 `start` 运行期间的 `test` 结果。内核会通过候选项向 https://www.gstatic.com/generate_204 发送 HEAD 请求，单个测试站点的结果不能代表所有应用。诊断只显示错误类别，不打印原始网络错误。
 
 ### macOS
 
@@ -62,13 +73,14 @@ sudo -H ./flclash-cli-darwin-arm64 start
 | `status`、`traffic` | 运行时间、当前查看的策略组、节点、即时速率和累计流量 |
 | `groups`、`group 2` | 列出策略组、切至第 2 组查看 |
 | `nodes`、`use 3` | 显示当前组的候选项、选择第 3 项。选项可能也是策略组 |
-| `test` | 通过候选项访问内核默认测速地址，最多 6 路并发，单项超时 5 秒 |
+| `test`、`test 2` | 测试当前组或第 2 项，最多 6 路并发，单项限时 8 秒 |
+| `ui`、`ui off` | 打开本机网页、停止网页服务 |
 | `profiles`、`switch 2` | 列出配置、加载第 2 份配置 |
 | `update` | 手动刷新当前订阅 |
 | `logs` | 本次会话最近 40 条操作提示，不记录访问内容 |
 | `exit`、Ctrl+C | 停止连接并退出 |
 
-TUN 已连接表示内核启动了虚拟网卡，不代表所有节点可用。规则决定每条新连接使用的策略组，切换节点不会重写规则或迁移既有连接。负载均衡等组可能不允许手动选择。
+TUN 已启动表示内核启动了虚拟网卡，不代表所有节点可用。规则决定每条新连接使用的策略组，切换节点不会重写规则或迁移既有连接。负载均衡等组可能不允许手动选择。
 
 ## 兼容性及数据
 

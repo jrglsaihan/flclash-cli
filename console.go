@@ -9,7 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
+
 	"time"
 
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
@@ -19,9 +19,10 @@ import (
 
 const controls = `status       连接状态             nodes        当前组的节点
 groups       列出策略组           group N      查看第 N 组
-test         测试当前组延迟       use N        选择第 N 个节点
+test [N]     测试全组或单项       use N        选择第 N 个节点
 profiles     配置列表             switch N     启用第 N 份配置
 update       刷新当前订阅         traffic      即时速率与累计流量
+ui           打开本机网页         ui off       关闭网页服务
 logs         最近操作             exit         断开并退出`
 
 func index(str string, n int) (int, error) {
@@ -43,7 +44,7 @@ func traffic() {
 	fmt.Printf("上传  %.1f KiB/s  (%.2f MiB)    下载  %.1f KiB/s  (%.2f MiB)\n", float64(up)/1024, float64(u)/(1<<20), float64(down)/1024, float64(d)/(1<<20))
 }
 func (s *session) status() {
-	fmt.Printf("TUN 已连接  ·  规则模式  ·  %s  ·  %s\n", clean(s.current().Name), time.Since(s.since).Round(time.Second))
+	fmt.Printf("%s 已启动  ·  规则模式  ·  %s  ·  %s\n", s.mode, clean(s.current().Name), time.Since(s.since).Round(time.Second))
 	if g := s.groupNow(); g != nil {
 		fmt.Printf("策略组  %s  →  %s%s\n", clean(g.Name()), clean(g.Now()), s.latency(g.Now()))
 	}
@@ -51,10 +52,10 @@ func (s *session) status() {
 }
 func (s *session) latency(n string) string {
 	if v, ok := s.delay[n]; ok {
-		if v == 0 {
-			return "  超时或不可用"
+		if v.Reason != "" {
+			return "  " + v.Reason
 		}
-		return fmt.Sprintf("  %d ms", v)
+		return fmt.Sprintf("  %d ms", v.MS)
 	}
 	return ""
 }
@@ -67,38 +68,6 @@ func (s *session) show(proxies []C.Proxy) {
 		}
 		fmt.Printf("%s %d  %s%s\n", mark, i+1, clean(p.Name()), s.latency(p.Name()))
 	}
-}
-func (s *session) measure(ctx context.Context, ps []C.Proxy) {
-	fmt.Println("正在测试当前组…")
-	results := make([]uint16, len(ps))
-	jobs := make(chan int)
-	var wg sync.WaitGroup
-	for range min(len(ps), 6) {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for i := range jobs {
-				timeout, cancel := context.WithTimeout(ctx, 5*time.Second)
-				ms, e := ps[i].URLTest(timeout, C.DefaultTestURL, nil)
-				cancel()
-				if e == nil {
-					results[i] = max(1, ms)
-				}
-			}
-		}()
-	}
-	for i := range ps {
-		if ctx.Err() != nil {
-			break
-		}
-		jobs <- i
-	}
-	close(jobs)
-	wg.Wait()
-	for i, p := range ps {
-		s.delay[p.Name()] = results[i]
-	}
-	s.show(ps)
 }
 func (s *session) selectNode(n string) error {
 	g := s.groupNow()
@@ -129,6 +98,7 @@ func (s *session) selectNode(n string) error {
 		sel.ForceSet(before)
 		return errors.New("节点选择保存失败")
 	}
+	s.revision++
 	s.note("已切换节点，新连接按所选策略处理。")
 	s.status()
 	return nil
@@ -172,7 +142,17 @@ func (s *session) command(ctx context.Context, line string) error {
 	if len(fields) == 2 {
 		arg = fields[1]
 	}
+	if s.testing && (fields[0] == "use" || fields[0] == "switch" || fields[0] == "update" || fields[0] == "group") {
+		return errors.New("请等待当前测试完成")
+	}
 	switch fields[0] {
+	case "ui":
+		if arg == "off" {
+			s.closeUI()
+			s.note("网页服务已关闭。")
+			return nil
+		}
+		return s.openUI(ctx)
 	case "help", "?":
 		fmt.Println(controls)
 	case "status":
@@ -193,6 +173,7 @@ func (s *session) command(ctx context.Context, line string) error {
 			return e
 		}
 		s.group = i
+		s.revision++
 		s.status()
 	case "nodes", "test", "use":
 		g := s.groupNow()
@@ -203,7 +184,15 @@ func (s *session) command(ctx context.Context, line string) error {
 		case "nodes":
 			s.show(g.Proxies())
 		case "test":
-			s.measure(ctx, g.Proxies())
+			ps := g.Proxies()
+			if len(fields) > 1 {
+				i, err := index(arg, len(ps))
+				if err != nil {
+					return err
+				}
+				ps = ps[i : i+1]
+			}
+			return s.beginTest(ctx, ps, s.web != nil)
 		case "use":
 			return s.selectNode(arg)
 		}
@@ -226,7 +215,7 @@ func (s *session) command(ctx context.Context, line string) error {
 }
 func (s *session) console(ctx context.Context) error {
 	s.since = time.Now()
-	s.note("虚拟网卡已启动。输入 help 查看命令，Ctrl+C 断开。")
+	s.note(s.mode + "已启动。输入 ui 打开网页，Ctrl+C 断开。")
 	s.status()
 	lines := make(chan string)
 	go func() {
@@ -242,11 +231,12 @@ func (s *session) console(ctx context.Context) error {
 	}()
 	// A one-shot timer avoids polling and follows the active profile.
 	var retry time.Time
+	prompt := true
 	for {
 		var timer *time.Timer
 		var due <-chan time.Time
 		p := s.current()
-		if p.Source != "" {
+		if p.Source != "" && !s.testing {
 			at := p.Updated.Add(refresh)
 			if retry.After(at) {
 				at = retry
@@ -254,13 +244,38 @@ func (s *session) console(ctx context.Context) error {
 			timer = time.NewTimer(time.Until(at))
 			due = timer.C
 		}
-		fmt.Print("> ")
+		if prompt {
+			fmt.Print("> ")
+			prompt = false
+		}
 		var e error
 		previous := s.lib.Active
 		select {
 		case <-ctx.Done():
 			return nil
+		case call := <-s.web:
+			if timer != nil {
+				timer.Stop()
+			}
+			s.serve(ctx, call)
+			if s.fatal {
+				return errors.New("连接已停止")
+			}
+			continue
+		case r := <-s.tests:
+			if timer != nil {
+				timer.Stop()
+			}
+			s.measured(r)
+			if r.Completed == "" {
+				fmt.Println(clean(r.Name) + s.latency(r.Name))
+			}
+			if !s.testing {
+				prompt = true
+			}
+			continue
 		case line, ok := <-lines:
+			prompt = true
 			if timer != nil {
 				timer.Stop()
 			}

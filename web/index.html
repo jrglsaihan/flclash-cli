@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FlClash CLI · 本机控制台</title>
+<link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script>
+</head>
+<body>
+<header><svg viewBox="0 0 32 40" width="34" height="40" fill="#0867ff" aria-hidden="true"><path d="M20 1 1 24h13l-3 15 20-23H18z"/></svg><strong>FlClash CLI</strong><span id="link"><i></i>正在连接</span><small id="version"></small></header>
+<main>
+<section class="hero">
+<canvas id="chart" aria-label="最近 60 次采样的下载与上传速率"></canvas>
+<div class="info"><div class="line"><i></i><b id="mode">读取状态</b><span id="elapsed"></span></div>
+<h1>当前节点<span id="current">—</span></h1><div class="meta">配置 <span id="profile">—</span> · 规则模式</div></div>
+<div class="rates"><div><label>↓ <span>下载</span></label><strong id="down">—</strong></div><div><label>↑ <span>上传</span></label><strong id="up">—</strong></div></div>
+</section>
+<div id="feedback" role="alert" hidden></div>
+<section class="card">
+<div class="toolbar">
+<label>策略组<select id="groups"></select></label>
+<label>配置<select id="profiles"></select></label>
+<label class="search"><svg viewBox="0 0 24 24" width="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" id="filter" placeholder="搜索节点" aria-label="搜索节点"></label>
+<button id="test"><svg viewBox="0 0 24 24" width="21" fill="none" stroke="currentColor" stroke-width="2"><path d="M0 12h6l3-9 5 18 3-9h7"/></svg><span>测试延迟</span></button>
+</div>
+<table><thead><tr><th>选择</th><th>节点名称</th><th>协议</th><th>延迟</th><th>操作</th></tr></thead><tbody id="nodes"></tbody></table>
+<p id="empty" hidden>没有匹配的节点</p>
+</section>
+<section class="card log"><h2>诊断记录</h2><div id="events"></div></section>
+</main></body></html>

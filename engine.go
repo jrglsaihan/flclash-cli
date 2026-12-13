@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
+	"github.com/metacubex/mihomo/common/yaml"
 	"github.com/metacubex/mihomo/config"
-	C "github.com/metacubex/mihomo/constant"
 	P "github.com/metacubex/mihomo/constant/provider"
 	"github.com/metacubex/mihomo/hub/executor"
 	"github.com/metacubex/mihomo/listener"
@@ -40,9 +40,24 @@ func parse(data []byte) (out *prepared, err error) {
 	safe.Hosts, safe.Sniffer, safe.DNS = raw.Hosts, raw.Sniffer, raw.DNS
 	safe.DNS.Enable = true
 	safe.DNS.Listen = ""
-	safe.IPv6, safe.GeodataMode, safe.UnifiedDelay = raw.IPv6, raw.GeodataMode, raw.UnifiedDelay
+	safe.GeodataMode, safe.UnifiedDelay = raw.GeodataMode, raw.UnifiedDelay
 	safe.Tun.Enable = true
-	safe.Tun.Stack = C.TunSystem
+	// Keep FlClash defaults when these options are omitted, but respect explicit YAML.
+	var options struct {
+		IPv6       bool `yaml:"ipv6"`
+		Concurrent bool `yaml:"tcp-concurrent"`
+	}
+	options.Concurrent = true
+	if yaml.Unmarshal(data, &options) != nil {
+		return nil, badConfig
+	}
+	safe.IPv6 = options.IPv6
+	safe.TCPConcurrent = options.Concurrent
+	safe.Tun.Stack = raw.Tun.Stack
+	if raw.Tun.MTU >= 1280 && raw.Tun.MTU <= 9000 {
+		safe.Tun.MTU = raw.Tun.MTU
+	}
+	safe.Interface = raw.Interface
 	safe.LogLevel = log.SILENT
 	safe.Profile.StoreSelected = false
 	safe.Mode = tunnel.Rule
@@ -156,8 +171,14 @@ type session struct {
 	group    int
 	since    time.Time
 	events   []string
-	delay    map[string]uint16
+	delay    map[string]result
 	fatal    bool
+	mode     string
+	ui       *dashboard
+	web      chan webCall
+	tests    chan measurement
+	testing  bool
+	revision int
 	activate func(*prepared) error
 }
 
@@ -203,10 +224,11 @@ func (s *session) commit(i int, p profile) error {
 			}
 		}
 	}
+	s.revision++
 	s.lib = l
 	s.live = next
 	s.group = selected
-	s.delay = map[string]uint16{}
+	s.delay = map[string]result{}
 	if missing {
 		s.note("已选节点不可用，已回到策略组默认选择。")
 	}
