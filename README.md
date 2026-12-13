@@ -29,6 +29,10 @@ sudo -H ./flclash-cli-darwin-arm64 start
 
 ### Windows
 
+从 v1.0.1 开始，直接打开 Windows 版 EXE 就会进入命令菜单。Intel 与 AMD 的 64 位电脑都选 **windows-amd64.exe**。请先完整解压，右键 EXE 选择“以管理员身份运行”。看到 `准备 >` 后，可以依次输入 `import "C:\配置文件夹\config.yaml"`、`profiles`、`start`，路径请换成自己的文件。也可用 `import --url` 导入订阅。如果已经导入过，直接输入 `start` 即可。菜单中输入 `exit` 退出。
+
+也可以继续使用 PowerShell，带参数调用与旧版一致。
+
 在文件所在目录使用管理员 PowerShell。以 x64 为例，ARM 电脑请将 amd64 改成 arm64。
 
 ```powershell

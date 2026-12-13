@@ -133,7 +133,7 @@ func download(ctx context.Context, s string) ([]byte, error) {
 	if e != nil {
 		return nil, errors.New("网址无效")
 	}
-	req.Header.Set("User-Agent", "clash.meta/flclash-cli-1.0.0")
+	req.Header.Set("User-Agent", "clash.meta/flclash-cli-"+version)
 	res, e := client.Do(req)
 	if e != nil {
 		return nil, errors.New("订阅下载失败，请检查网络、证书或链接")

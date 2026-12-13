@@ -14,7 +14,7 @@ import (
 	"github.com/metacubex/mihomo/log"
 )
 
-const version = "1.0.0"
+const version = "1.0.1"
 const notice = "本软件仅供学习交流，禁止用于任何违法活动。使用者须遵守适用法律，并自行承担使用所产生的责任及法律纠纷。在法律允许的范围内，作者不承担相关责任。"
 const help = `用法  flclash-cli <命令>
   import 文件路径 [名称]   导入本地 Clash YAML 并选中
@@ -32,6 +32,9 @@ Windows 请使用同一账户的管理员 PowerShell。
 func run(args []string) error {
 	log.SetLevel(log.SILENT)
 	fmt.Printf("FlClash CLI v%s  ·  Mihomo fea29264f541\n%s\n\n", version, notice)
+	return startCLI(args)
+}
+func execute(args []string) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
 		fmt.Println(help)
 		fmt.Println(controls)
