@@ -1,0 +1,9 @@
+/dist/
+/flclash-cli
+*.exe
+*.yaml
+*.yml
+!/.github/workflows/*.yml
+*.json
+*.log
+.DS_Store
